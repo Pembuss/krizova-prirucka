@@ -251,6 +251,30 @@ async function main() {
       check(await page.evaluate(() => document.body.classList.contains('net-badge') && document.querySelector('.app-tabs').getBoundingClientRect().bottom <= window.innerHeight - 60), 'spodné menu sa zdvihne nad odznak Netlify');
       await ctx.close();
     }
+    console.log('Export nákupného zoznamu (peze-list)');
+    {
+      const pz = await import('../src/js/pezelist.js');
+      const L = pz.buildPezeList('Test', [{ n: 'Mlieko', q: 2, u: 'l', cat: 'mliecne' }, { n: 'Jablká', q: 2, u: 'kg' }, { n: 'Zlá', q: 1, u: 'xx' }, { n: '', q: 1, u: 'ks' }, { n: 'Nula', q: 0, u: 'ks' }]);
+      check(L.format === 'peze-list' && L.v === 1 && L.name === 'Test' && L.items.length === 3, 'peze-list: hlavička a vynechanie neplatných riadkov');
+      check(L.items[0].cat === 'mliecne' && !('cat' in L.items[1]) && L.items[2].u === 'ks' && L.items.every((i) => i.done === false && i.note === ''), 'peze-list: cat je voliteľné, neznáma jednotka sa zmení na ks');
+      check(pz.pezeText(pz.buildPezeList('x', [{ n: 'jablká', q: 2, u: 'kg' }, { n: 'mlieko', q: 1, u: 'l', done: true }])) === '- [ ] 2 kg jablká\n- [x] 1 l mlieko', 'text: riadky v tvare „- [ ] 2 kg jablká“');
+      const { ctx, page, errors } = await newPage(browser, base, 'sk');
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base.replace(/\/$/, '') }).catch(() => {});
+      await page.addInitScript(() => localStorage.setItem('kp.state', JSON.stringify({ wizardDone: true })));
+      await page.goto(base + 'index.html#/zasoby'); await page.waitForSelector('[data-export-json]');
+      const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export-json]')]);
+      const data = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+      const UNITS = ['ks', 'g', 'kg', 'ml', 'l', 'bal'];
+      check(/\.json$/.test(dl.suggestedFilename()) && data.format === 'peze-list' && data.v === 1 && typeof data.name === 'string' && data.items.length > 5, `export: súbor ${dl.suggestedFilename()} s ${data.items.length} položkami`);
+      check(data.items.every((i) => typeof i.n === 'string' && i.n && typeof i.q === 'number' && i.q > 0 && UNITS.includes(i.u) && typeof i.note === 'string' && typeof i.done === 'boolean' && (i.cat === undefined || typeof i.cat === 'string')), 'export: každá položka má n, q, u (z povolených), note, done');
+      await page.click('[data-export-text]'); await page.waitForTimeout(300);
+      const txt = await page.evaluate(() => navigator.clipboard.readText().catch(() => null));
+      if (txt === null) ok('kopírovanie: schránka nie je v teste dostupná (preskočené)');
+      else check(txt.split('\n').length === data.items.length && txt.split('\n').every((l) => /^- \[ \] [\d.]+ (ks|g|kg|ml|l|bal) .+/.test(l)), 'kopírovanie: riadky v tvare „- [ ] 2 bal názov“');
+      check(!errors.length, errors.length ? `chyby: ${errors.slice(0, 3).join(' | ')}` : 'bez chýb v konzole');
+      await ctx.close();
+    }
+
     console.log('Záloha a obnova údajov');
     {
       const { ctx, page, errors } = await newPage(browser, base, 'sk');

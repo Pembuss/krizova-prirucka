@@ -5,6 +5,7 @@ import { shoppingList, purchaseSchedule } from '../../calc.js';
 import { CATEGORIES, ITEMS, itemById } from '../../../data/items.js';
 import { icsReminders } from '../tasks.js';
 import { printDocs } from '../printdocs.js';
+import { buildPezeList, pezeJson, pezeText, pezeFileName } from '../../pezelist.js';
 
 export function computeList(p, days) {
   const list = shoppingList(p, days, store.state.prices);
@@ -47,7 +48,9 @@ export function render(el, [tab = 'list']) {
 <div class="table-wrap"><table class="data shop"><thead><tr><th></th><th>${esc(t('rot.item'))}</th><th>${esc(t('sup.need'))}</th><th>${esc(t('sup.have'))}</th><th>${esc(t('sup.buy'))}</th><th>${esc(t('sup.unit'))}</th><th>${esc(t('sup.cost'))}</th></tr></thead>
 ${section(cons, t('sup.consumables'))}${section(eq, t('sup.equipment'))}
 <tfoot><tr><th colspan="6">${esc(t('sup.toBuy'))}</th><td class="num"><strong>${money(toBuy)}</strong></td></tr></tfoot></table></div>
-<div class="btn-row"><button class="btn" data-print-list>🖨️ ${esc(t('pr.shopping'))}</button><button class="btn btn-ghost" data-reset-prices>↺ ${esc(t('sup.resetPrices'))}</button></div>`;
+<div class="btn-row"><button class="btn" data-print-list>🖨️ ${esc(t('pr.shopping'))}</button><button class="btn btn-ghost" data-reset-prices>↺ ${esc(t('sup.resetPrices'))}</button></div>
+<h2 class="section-title">${esc(t('sup.exportTitle'))}</h2><p class="muted small">${esc(t('sup.exportLead'))}</p>
+<div class="btn-row"><button class="btn btn-ghost" data-export-json>📤 ${esc(t('sup.exportJson'))}</button><button class="btn btn-ghost" data-export-text>📋 ${esc(t('sup.copyText'))}</button></div>`;
     } else if (tab === 'plan') {
       const rows = list.rows.map((r) => ({ ...r, qty: r.buy, cost: r.buyCost })).filter((r) => r.qty > 0);
       const s = purchaseSchedule(rows, p.supplies.budgetMonthly || 60);
@@ -75,10 +78,29 @@ ${inv.map((x) => { const st = x.expiry && x.expiry < today ? 'expired' : x.expir
   };
   draw();
 
+  // Export zoznamu „čo ešte kúpiť“ vo formáte peze-list: množstvo v baleniach (bal), vybavenie v kusoch (ks)
+  const exportList = async (kind) => {
+    const list = computeList(p, days);
+    const items = list.rows.filter((r) => r.buy > 0).map((r) => {
+      const it = itemById(r.id);
+      return { n: T(it.name), q: r.buy, u: it.size ? 'bal' : 'ks', note: r.have ? t('sup.exportHave', { n: r.have, total: r.qty }) : '', cat: it.group || it.cat, done: false };
+    });
+    if (!items.length) { toast(t('sup.exportEmpty'), 3500); return; }
+    const pl = buildPezeList(`${t('pr.shopping')} – ${tp('c.days', days)}`, items);
+    if (kind === 'json') { download(pezeFileName(pl.name), pezeJson(pl)); toast(t('sup.exportDone', { n: pl.items.length })); return; }
+    const text = pezeText(pl);
+    try { await navigator.clipboard.writeText(text); } catch {
+      const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch { /* bez schránky */ } ta.remove();
+    }
+    toast(t('sup.copied', { n: pl.items.length }));
+  };
+
   el.addEventListener('click', (e) => {
     const d = e.target.closest('[data-days]');
     if (d) { days = Number(d.dataset.days); draw(); }
     if (e.target.closest('[data-reset-prices]')) { store.state.prices = {}; store.saveState(); draw(); }
+    if (e.target.closest('[data-export-json], [data-export-text]')) { exportList(e.target.closest('[data-export-text]') ? 'text' : 'json'); return; }
     if (e.target.closest('[data-print-list]')) printDocs(['shopping'], { days });
     if (e.target.closest('[data-print-plan]')) printDocs(['purchase'], { days });
     if (e.target.closest('[data-print-rot]')) printDocs(['rotation']);

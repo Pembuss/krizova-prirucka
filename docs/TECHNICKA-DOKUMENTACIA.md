@@ -46,6 +46,7 @@ Zostavenie robí `tools/build.mjs`: Markdown → HTML (pandoc), kniha v aplikác
 | `tools/manual.mjs` | snímky obrazoviek a HTML návodu |
 | `tools/package.mjs` | offline balík ZIP (pre web po častiach, alebo celý balík so zdrojákmi) |
 | `tools/test.mjs` | automatické testy |
+| `src/js/pezelist.js` | export nákupného zoznamu vo formáte peze-list v1 (JSON a text „- [ ] 2 kg jablká“) |
 | `tools/ux.mjs` | UX audit: zrozumiteľnosť, ergonómia, grafika, rozloženie, ovládateľnosť |
 | `tools/i18n*.mjs` | kontrola a zlučovanie prekladov |
 | `tools/mapdata/` | skripty na vygenerovanie offline mapy (Python) |
